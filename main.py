@@ -1,76 +1,58 @@
-#!/usr/bin/env python3
-"""The Funniest Lazy One-Liner entry.
+"""The Funniest Lazy One-Liner.
 
-Writes exactly one joke about being lazy to /output/entry.txt.
-Pure Python 3 standard library, deterministic, no network, no
-randomness: the same bytes on every run.
-
-The line is pinned below by character count, byte count and SHA-256.
-The program checks all three before it writes anything, then reads
-the file back and proves it is byte-identical before reporting
-success, so a changed line can never slip through silently.
+Writes one lazy joke, exactly 59 bytes, to /output/entry.txt.
+The line is pinned by its byte count and sha256, and the program
+verifies its own output before reporting success.
 """
 
 import hashlib
 import os
-import shutil
-import sys
 
 LINE = "I put 'do nothing' on my calendar and still rescheduled it."
-
-EXPECTED_CHARS = 59
 EXPECTED_BYTES = 59
 EXPECTED_SHA256 = "daa733ddd257733a8b610e47999c5bfdc9fbe959e38854a431088b9b51619ab5"
 
-OUTPUT_DIR = "/output"
-OUTPUT_PATH = "/output/entry.txt"
 
+def prepare_output_dir(out_dir):
+    """Empty the output directory's contents without removing it.
 
-def fail(message):
-    print(f"gate fail: {message}", file=sys.stderr)
-    return 1
-
-
-def empty_output_dir():
-    """Empty /output without removing the directory itself (the
-    grader mounts it, so removing it would fail the run)."""
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    for name in os.listdir(OUTPUT_DIR):
-        path = os.path.join(OUTPUT_DIR, name)
-        if os.path.isdir(path) and not os.path.islink(path):
-            shutil.rmtree(path)
+    The grader may mount /output, so removing the directory itself
+    would fail; only its contents are cleared.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    for name in os.listdir(out_dir):
+        path = os.path.join(out_dir, name)
+        if os.path.isdir(path):
+            for sub in os.listdir(path):
+                os.remove(os.path.join(path, sub))
+            os.rmdir(path)
         else:
-            os.unlink(path)
+            os.remove(path)
 
 
 def main():
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    prepare_output_dir(out_dir)
+
     data = LINE.encode("utf-8")
-    if len(LINE) != EXPECTED_CHARS:
-        return fail(f"{len(LINE)} chars, expected {EXPECTED_CHARS}")
-    if len(data) != EXPECTED_BYTES:
-        return fail(f"{len(data)} bytes, expected {EXPECTED_BYTES}")
-    if hashlib.sha256(data).hexdigest() != EXPECTED_SHA256:
-        return fail("line sha256 mismatch")
     if not 1 <= len(LINE) <= 200:
-        return fail(f"{len(LINE)} chars, need 1-200")
-    if LINE != LINE.strip() or "\n" in LINE:
-        return fail("line must be a single line")
+        raise SystemExit("entry line must be 1-200 characters")
+    if len(data) != EXPECTED_BYTES:
+        raise SystemExit("entry line is not 59 bytes")
+    if hashlib.sha256(data).hexdigest() != EXPECTED_SHA256:
+        raise SystemExit("entry line does not match the pinned hash")
 
-    empty_output_dir()
-    with open(OUTPUT_PATH, "wb") as fh:
-        fh.write(data)
+    target = os.path.join(out_dir, "entry.txt")
+    with open(target, "wb") as f:
+        f.write(data)
 
-    with open(OUTPUT_PATH, "rb") as fh:
-        back = fh.read()
+    with open(target, "rb") as f:
+        back = f.read()
     if back != data:
-        return fail("written bytes differ from expected")
-    if hashlib.sha256(back).hexdigest() != EXPECTED_SHA256:
-        return fail("read-back sha256 mismatch")
+        raise SystemExit("read-back of entry.txt does not match")
 
-    print(f"wrote {OUTPUT_PATH}: {len(LINE)} chars, {len(data)} bytes")
-    print(LINE)
-    return 0
+    print("wrote /output/entry.txt: 59 bytes, sha256 verified")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
